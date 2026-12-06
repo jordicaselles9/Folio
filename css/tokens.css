@@ -1,0 +1,75 @@
+:root {
+  /* Palette: Tinta y Papel Nocturno */
+  --bg-base: #101012;
+  --bg-surface: #17171b;
+  --bg-surface-2: #1d1d22;
+  --bg-elevated: #222228;
+  --bg-hover: #292931;
+  --bg-backdrop: rgba(8, 8, 10, 0.76);
+
+  --border-subtle: rgba(255, 255, 255, 0.065);
+  --border-default: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --text-primary: #ece9e2;
+  --text-secondary: #a19d94;
+  --text-tertiary: #6d6962;
+  --text-inverse: #121214;
+
+  /* Editorial Amber Accent */
+  --accent: #d99b52;
+  --accent-hover: #e5ac67;
+  --accent-soft: rgba(217, 155, 82, 0.13);
+  --accent-border: rgba(217, 155, 82, 0.32);
+
+  /* Semantic Muted Tones for Entry Types */
+  --tone-reflexion: #8ca8c8;
+  --tone-reflexion-bg: rgba(140, 168, 200, 0.12);
+  --tone-cita: #d99b52;
+  --tone-cita-bg: rgba(217, 155, 82, 0.13);
+  --tone-personaje: #c792a9;
+  --tone-personaje-bg: rgba(199, 146, 169, 0.12);
+  --tone-momento: #cb9970;
+  --tone-momento-bg: rgba(203, 153, 112, 0.13);
+  --tone-teoria: #a594c7;
+  --tone-teoria-bg: rgba(165, 148, 199, 0.13);
+  --tone-accion: #7fb08f;
+  --tone-accion-bg: rgba(127, 176, 143, 0.13);
+  --tone-pregunta: #cab46c;
+  --tone-pregunta-bg: rgba(202, 180, 108, 0.13);
+
+  --success: #7fb08f;
+  --warning: #d99b52;
+  --danger: #cc6b6b;
+  --danger-bg: rgba(204, 107, 107, 0.13);
+
+  /* Typography */
+  --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Radii */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-full: 999px;
+
+  /* Shadows */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.42);
+  --shadow-lg: 0 20px 56px rgba(0, 0, 0, 0.58);
+
+  /* Layout dimensions */
+  --sidebar-width: 244px;
+  --mobile-header-height: 56px;
+  --bottom-nav-height: 62px;
+  --content-max-width: 980px;
+
+  /* Safe areas (iOS notch / gesture bar) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Transitions */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}

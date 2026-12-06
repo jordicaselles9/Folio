@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#111113"/>
+  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#26262B" stroke-width="4"/>
+  <!-- Minimalist open book / folio mark -->
+  <path d="M132 152 C172 138, 224 142, 256 168 C288 142, 340 138, 380 152 L380 356 C340 342, 288 346, 256 372 C224 346, 172 342, 132 356 Z" fill="#1B1B1F" stroke="#D99B52" stroke-width="14" stroke-linejoin="round"/>
+  <line x1="256" y1="168" x2="256" y2="372" stroke="#D99B52" stroke-width="12" stroke-linecap="round"/>
+  <!-- Bookmark ribbon -->
+  <path d="M312 146 L312 246 L332 230 L352 246 L352 148" fill="#D99B52"/>
+  <!-- Subtle text lines left page -->
+  <line x1="166" y1="210" x2="224" y2="210" stroke="#7A7772" stroke-width="10" stroke-linecap="round"/>
+  <line x1="166" y1="244" x2="224" y2="244" stroke="#7A7772" stroke-width="10" stroke-linecap="round"/>
+  <line x1="166" y1="278" x2="206" y2="278" stroke="#52504C" stroke-width="10" stroke-linecap="round"/>
+</svg>
