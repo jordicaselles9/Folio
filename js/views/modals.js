@@ -87,6 +87,8 @@ function showModalError(root, message, invalidEl = null) {
     banner.classList.add('visible');
   }
   if (invalidEl) {
+    const parentDetails = invalidEl.closest('details');
+    if (parentDetails && !parentDetails.open) parentDetails.open = true;
     invalidEl.classList.add('input-error');
     invalidEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     invalidEl.focus();
@@ -132,11 +134,7 @@ function formatErrorDetails(err) {
 
 export function openQuickCaptureModal({ bookId = null, type = 'cita', entry = null, onSaved = null } = {}) {
   if (!state.books.length) {
-    openBookFormModal(null, {
-      onSaved: (newBook) => {
-        if (newBook) openQuickCaptureModal({ bookId: newBook.id, type });
-      }
-    });
+    openBookFormModal(null);
     return;
   }
 
@@ -483,7 +481,7 @@ export function openBookFormModal(existingBook = null, { onSaved = null } = {}) 
           </div>
         </div>
 
-        <div class="form-row-3">
+        <div class="form-row-2">
           <div class="field">
             <label class="field-label" for="bfStatus">Estado</label>
             <select id="bfStatus" class="select">
@@ -491,122 +489,132 @@ export function openBookFormModal(existingBook = null, { onSaved = null } = {}) 
             </select>
           </div>
           <div class="field">
-            <label class="field-label" for="bfType">Tipo</label>
-            <select id="bfType" class="select">
-              ${Object.values(BOOK_TYPES).map((t) => `<option value="${t.id}" ${b.type === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}
-            </select>
-          </div>
-          <div class="field">
-            <label class="field-label" for="bfFormat">Formato</label>
-            <select id="bfFormat" class="select">
-              ${Object.values(BOOK_FORMATS).map((f) => `<option value="${f.id}" ${b.format === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="field">
-            <label class="field-label" for="bfGenre">Género principal</label>
-            <select id="bfGenre" class="select">
-              <option value="">Sin especificar</option>
-              <optgroup label="Ficción">
-                ${BOOK_GENRES.ficcion.map((g) => `<option value="${escapeHTML(g)}" ${matchedPresetGenre === g ? 'selected' : ''}>${escapeHTML(g)}</option>`).join('')}
-              </optgroup>
-              <optgroup label="No-ficción">
-                ${BOOK_GENRES.no_ficcion.map((g) => `<option value="${escapeHTML(g)}" ${matchedPresetGenre === g ? 'selected' : ''}>${escapeHTML(g)}</option>`).join('')}
-              </optgroup>
-              <option value="__custom__" ${isCustomGenre ? 'selected' : ''}>Otro género…</option>
-            </select>
-          </div>
-          <div class="field" id="bfGenreCustomField" style="display:${isCustomGenre ? 'flex' : 'none'}">
-            <label class="field-label" for="bfGenreCustom">Especifica el género</label>
-            <input id="bfGenreCustom" type="text" class="input" placeholder="Ej. Novela negra, Teatro..." value="${escapeHTML(isCustomGenre ? currentGenre : '')}" />
-          </div>
-        </div>
-
-        <div class="form-row-3">
-          <div class="field" style="grid-column: span 2">
-            <label class="field-label" for="bfSeries">Saga (opcional)</label>
-            <input id="bfSeries" type="text" list="bfSeriesList" class="input" placeholder="Ej. Kingsbridge" value="${escapeHTML(b.series || '')}" />
-            <datalist id="bfSeriesList">
-              ${knownSeries.map((s) => `<option value="${escapeHTML(s)}"></option>`).join('')}
-            </datalist>
-          </div>
-          <div class="field">
-            <label class="field-label" for="bfSeriesOrder">Entrega #</label>
-            <input id="bfSeriesOrder" type="text" inputmode="decimal" class="input mono" placeholder="2" value="${escapeHTML(b.seriesOrder ?? '')}" />
-          </div>
-        </div>
-
-        <div class="form-row-3">
-          <div class="field">
-            <label class="field-label" for="bfTotalPages">Páginas totales</label>
+            <label class="field-label" for="bfTotalPages">Páginas</label>
             <input id="bfTotalPages" type="text" inputmode="numeric" class="input mono" placeholder="320" value="${escapeHTML(b.totalPages || '')}" />
           </div>
-          <div class="field">
-            <label class="field-label" for="bfCurrentPage">Página actual</label>
-            <input id="bfCurrentPage" type="text" inputmode="numeric" class="input mono" placeholder="0" value="${escapeHTML(b.currentPage || '')}" />
-          </div>
-          <div class="field">
-            <label class="field-label" for="bfRereads">Relecturas</label>
-            <input id="bfRereads" type="text" inputmode="numeric" class="input mono" value="${escapeHTML(b.rereads || 0)}" />
-          </div>
         </div>
 
-        <div class="field">
-          <label class="field-label" for="bfTags">Etiquetas libres (separadas por coma)</label>
-          <input id="bfTags" type="text" class="input" placeholder="imprescindible, verano, regalo, club..." value="${escapeHTML((b.tags || []).join(', '))}" />
-          ${knownBookTags.length ? `
-            <div class="chip-row" style="margin-top:4px">
-              ${knownBookTags.map((t) => `<button type="button" class="tag-chip bf-tag-suggest" data-tag="${escapeHTML(t.name)}">${escapeHTML(t.name)}</button>`).join('')}
+        <details class="collapsible modal-more-details" id="bfMoreDetails">
+          <summary>
+            <span>Más detalles (opcional)</span>
+            <span class="subtle" style="font-size:0.76rem">Género, saga, portada…<span class="collapsible-chevron" aria-hidden="true">▾</span></span>
+          </summary>
+          <div class="collapsible-body form-grid">
+            <div class="form-row-3">
+              <div class="field">
+                <label class="field-label" for="bfType">Tipo</label>
+                <select id="bfType" class="select">
+                  ${Object.values(BOOK_TYPES).map((t) => `<option value="${t.id}" ${b.type === t.id ? 'selected' : ''}>${t.label}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="bfFormat">Formato</label>
+                <select id="bfFormat" class="select">
+                  ${Object.values(BOOK_FORMATS).map((f) => `<option value="${f.id}" ${b.format === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="bfCurrentPage">Página actual</label>
+                <input id="bfCurrentPage" type="text" inputmode="numeric" class="input mono" placeholder="0" value="${escapeHTML(b.currentPage || '')}" />
+              </div>
             </div>
-          ` : ''}
-        </div>
 
-        <!-- Status-specific dynamic fields -->
-        <div id="bfDatesRow" class="form-row-2">
-          <div class="field">
-            <label class="field-label" for="bfStartDate">Fecha de inicio</label>
-            <input id="bfStartDate" type="date" class="input mono" value="${escapeHTML(b.startDate || '')}" />
-          </div>
-          <div class="field" id="bfEndDateField">
-            <label class="field-label" for="bfEndDate">Fecha de fin</label>
-            <input id="bfEndDate" type="date" class="input mono" value="${escapeHTML(b.endDate || '')}" />
-          </div>
-        </div>
-
-        <div id="bfQueueBlock" class="form-grid" style="display:none">
-          <div class="field">
-            <label class="field-label" for="bfPriority">Prioridad en cola</label>
-            <select id="bfPriority" class="select">
-              <option value="alta" ${b.priority === 'alta' ? 'selected' : ''}>Alta — Próxima lectura</option>
-              <option value="media" ${b.priority === 'media' || !b.priority ? 'selected' : ''}>Media</option>
-              <option value="baja" ${b.priority === 'baja' ? 'selected' : ''}>Baja — Algún día</option>
-            </select>
-          </div>
-          <div class="field">
-            <label class="field-label" for="bfQueueReason">¿Por qué quieres leerlo?</label>
-            <textarea id="bfQueueReason" class="textarea" style="min-height:74px" placeholder="Quién te lo recomendó o qué te llamó la atención...">${escapeHTML(b.queueReason || '')}</textarea>
-          </div>
-        </div>
-
-        <div id="bfPauseBlock" class="field" style="display:none">
-          <label class="field-label" for="bfPauseReason">Nota de pausa / abandono</label>
-          <textarea id="bfPauseReason" class="textarea" style="min-height:74px" placeholder="¿Por qué lo dejaste o cuándo te gustaría retomarlo?">${escapeHTML(b.pauseReason || '')}</textarea>
-        </div>
-
-        <div class="field">
-          <label class="field-label" for="bfCoverUrl">
-            <span>URL de portada (opcional)</span>
-            <span class="subtle" style="font-weight:400">Vacío = portada tipográfica automática</span>
-          </label>
-          <div class="cover-url-preview-row">
-            <div id="bfCoverPreview" class="cover-mini-preview" style="display:${b.coverUrl ? 'block' : 'none'}">
-              ${b.coverUrl ? `<img src="${escapeHTML(b.coverUrl)}" alt="" onerror="this.parentElement.style.display='none'" />` : ''}
+            <div class="form-row-2">
+              <div class="field">
+                <label class="field-label" for="bfGenre">Género principal</label>
+                <select id="bfGenre" class="select">
+                  <option value="">Sin especificar</option>
+                  <optgroup label="Ficción">
+                    ${BOOK_GENRES.ficcion.map((g) => `<option value="${escapeHTML(g)}" ${matchedPresetGenre === g ? 'selected' : ''}>${escapeHTML(g)}</option>`).join('')}
+                  </optgroup>
+                  <optgroup label="No-ficción">
+                    ${BOOK_GENRES.no_ficcion.map((g) => `<option value="${escapeHTML(g)}" ${matchedPresetGenre === g ? 'selected' : ''}>${escapeHTML(g)}</option>`).join('')}
+                  </optgroup>
+                  <option value="__custom__" ${isCustomGenre ? 'selected' : ''}>Otro género…</option>
+                </select>
+              </div>
+              <div class="field" id="bfGenreCustomField" style="display:${isCustomGenre ? 'flex' : 'none'}">
+                <label class="field-label" for="bfGenreCustom">Especifica el género</label>
+                <input id="bfGenreCustom" type="text" class="input" placeholder="Ej. Novela negra, Teatro..." value="${escapeHTML(isCustomGenre ? currentGenre : '')}" />
+              </div>
             </div>
-            <input id="bfCoverUrl" type="text" inputmode="url" class="input" placeholder="https://..." value="${escapeHTML(b.coverUrl || '')}" />
+
+            <div class="form-row-3">
+              <div class="field" style="grid-column: span 2">
+                <label class="field-label" for="bfSeries">Saga (opcional)</label>
+                <input id="bfSeries" type="text" list="bfSeriesList" class="input" placeholder="Ej. Kingsbridge" value="${escapeHTML(b.series || '')}" />
+                <datalist id="bfSeriesList">
+                  ${knownSeries.map((s) => `<option value="${escapeHTML(s)}"></option>`).join('')}
+                </datalist>
+              </div>
+              <div class="field">
+                <label class="field-label" for="bfSeriesOrder">Entrega #</label>
+                <input id="bfSeriesOrder" type="text" inputmode="decimal" class="input mono" placeholder="2" value="${escapeHTML(b.seriesOrder ?? '')}" />
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="field">
+                <label class="field-label" for="bfTags">Etiquetas libres (separadas por coma)</label>
+                <input id="bfTags" type="text" class="input" placeholder="imprescindible, verano, regalo..." value="${escapeHTML((b.tags || []).join(', '))}" />
+                ${knownBookTags.length ? `
+                  <div class="chip-row" style="margin-top:4px">
+                    ${knownBookTags.map((t) => `<button type="button" class="tag-chip bf-tag-suggest" data-tag="${escapeHTML(t.name)}">${escapeHTML(t.name)}</button>`).join('')}
+                  </div>
+                ` : ''}
+              </div>
+              <div class="field">
+                <label class="field-label" for="bfRereads">Relecturas</label>
+                <input id="bfRereads" type="text" inputmode="numeric" class="input mono" value="${escapeHTML(b.rereads || 0)}" />
+              </div>
+            </div>
+
+            <!-- Status-specific dynamic fields -->
+            <div id="bfDatesRow" class="form-row-2">
+              <div class="field">
+                <label class="field-label" for="bfStartDate">Fecha de inicio</label>
+                <input id="bfStartDate" type="date" class="input mono" value="${escapeHTML(b.startDate || '')}" />
+              </div>
+              <div class="field" id="bfEndDateField">
+                <label class="field-label" for="bfEndDate">Fecha de fin</label>
+                <input id="bfEndDate" type="date" class="input mono" value="${escapeHTML(b.endDate || '')}" />
+              </div>
+            </div>
+
+            <div id="bfQueueBlock" class="form-grid" style="display:none">
+              <div class="field">
+                <label class="field-label" for="bfPriority">Prioridad en cola</label>
+                <select id="bfPriority" class="select">
+                  <option value="alta" ${b.priority === 'alta' ? 'selected' : ''}>Alta — Próxima lectura</option>
+                  <option value="media" ${b.priority === 'media' || !b.priority ? 'selected' : ''}>Media</option>
+                  <option value="baja" ${b.priority === 'baja' ? 'selected' : ''}>Baja — Algún día</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label" for="bfQueueReason">¿Por qué quieres leerlo?</label>
+                <textarea id="bfQueueReason" class="textarea" style="min-height:74px" placeholder="Quién te lo recomendó o qué te llamó la atención...">${escapeHTML(b.queueReason || '')}</textarea>
+              </div>
+            </div>
+
+            <div id="bfPauseBlock" class="field" style="display:none">
+              <label class="field-label" for="bfPauseReason">Nota de pausa / abandono</label>
+              <textarea id="bfPauseReason" class="textarea" style="min-height:74px" placeholder="¿Por qué lo dejaste o cuándo te gustaría retomarlo?">${escapeHTML(b.pauseReason || '')}</textarea>
+            </div>
+
+            <div class="field">
+              <label class="field-label" for="bfCoverUrl">
+                <span>URL de portada (opcional)</span>
+                <span class="subtle" style="font-weight:400">Vacío = portada automática</span>
+              </label>
+              <div class="cover-url-preview-row">
+                <div id="bfCoverPreview" class="cover-mini-preview" style="display:${b.coverUrl ? 'block' : 'none'}">
+                  ${b.coverUrl ? `<img src="${escapeHTML(b.coverUrl)}" alt="" onerror="this.parentElement.style.display='none'" />` : ''}
+                </div>
+                <input id="bfCoverUrl" type="text" inputmode="url" class="input" placeholder="https://..." value="${escapeHTML(b.coverUrl || '')}" />
+              </div>
+            </div>
           </div>
-        </div>
+        </details>
       </form>
     `,
     footerHTML: `
@@ -657,7 +665,9 @@ export function openBookFormModal(existingBook = null, { onSaved = null } = {}) 
       });
 
       root.querySelector('#bfCancel')?.addEventListener('click', closeModal);
-      setTimeout(() => root.querySelector('#bfTitle')?.focus(), 50);
+      if (window.matchMedia('(min-width: 769px) and (pointer: fine)').matches) {
+        setTimeout(() => root.querySelector('#bfTitle')?.focus(), 50);
+      }
 
       // Live mini preview for cover URL
       const coverUrlInput = root.querySelector('#bfCoverUrl');

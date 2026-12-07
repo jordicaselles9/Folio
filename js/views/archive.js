@@ -13,7 +13,9 @@ import {
   restoreFromTrash,
   removeTrashItem,
   emptyTrash,
-  applyImportedSnapshot
+  applyImportedSnapshot,
+  getSampleBooks,
+  clearSampleBooks
 } from '../store.js';
 import {
   BOOK_FORMATS,
@@ -38,6 +40,7 @@ let selectedYear = String(new Date().getFullYear());
 let editingTagState = null; // { scope: 'book' | 'entry', name: string }
 let tagManagerOpen = false;
 let trashDetailsOpen = false;
+let advancedSettingsOpen = false;
 
 function formatHoursLeft(deletedAt) {
   const ageMs = Math.max(0, Date.now() - new Date(deletedAt).getTime());
@@ -95,6 +98,7 @@ export function renderArchive(container) {
   const echoGenres = getEchoGenres();
   const currentEchoGenre = state.prefs?.echoesGenre || 'all';
   const trashItems = state.trash || [];
+  const sampleBooks = getSampleBooks();
   const maxMonth = Math.max(1, ...stats.monthly);
   const maxGenre = Math.max(1, ...(stats.genres.map((g) => g.count)));
   const syncCfg = getSyncConfig();
@@ -111,7 +115,7 @@ export function renderArchive(container) {
       <div class="page-header">
         <div>
           <h1 class="page-title">Archivo y Datos</h1>
-          <p class="page-subtitle">Estadísticas serenas, tu progreso lector, sincronización privada y copias de seguridad.</p>
+          <p class="page-subtitle">Estadísticas serenas, tu progreso lector y copias de seguridad.</p>
         </div>
         <div class="page-actions">
           <select id="statsYearSelect" class="select" style="width:auto;padding:7px 32px 7px 12px;font-size:0.84rem">
@@ -337,102 +341,139 @@ export function renderArchive(container) {
         </div>
       </details>
 
-      <!-- Sync & Data Ownership -->
+      ${sampleBooks.length ? `
+        <div class="sample-notice-bar" style="margin-top:0;margin-bottom:18px">
+          <span class="subtle" style="font-size:0.8rem">
+            ${sampleBooks.length === 1 ? 'Hay 1 libro de ejemplo cargado.' : `Hay ${sampleBooks.length} libros de ejemplo cargados.`}
+          </span>
+          <button type="button" class="btn btn-ghost btn-xs" id="archiveClearSampleBtn">Limpiar libros de ejemplo</button>
+        </div>
+      ` : ''}
+
+      <!-- Backups (Human-friendly) -->
       <div class="section-heading">
-        <span class="section-label">Sincronización privada y propiedad de datos</span>
+        <span class="section-label">Copias de seguridad</span>
       </div>
 
-      <section class="settings-grid">
-        <!-- GitHub Gist Private Sync -->
-        <div class="card form-grid">
-          <div>
-            <h2 class="serif" style="font-size:1.2rem;font-weight:500">Sincronización vía GitHub Gist privado</h2>
-            <p class="subtle" style="font-size:0.8rem;margin-top:3px">
-              Mantén tu móvil, tablet y ordenador sincronizados sin servidores propios. Tu token se guarda solo en este dispositivo.
-            </p>
-          </div>
-
-          <form id="syncForm" class="form-grid">
-            <div class="field">
-              <label class="field-label" for="syncToken">
-                <span>GitHub Personal Access Token (permiso: <code>gist</code>)</span>
-              </label>
-              <input id="syncToken" type="password" class="input mono" autocomplete="off" placeholder="ghp_..." value="${escapeHTML(syncCfg.token || '')}" />
-            </div>
-
-            <div class="field">
-              <label class="field-label" for="syncGistId">
-                <span>ID del Gist privado</span>
-                <span class="subtle" style="font-weight:400">Vacío = se crea uno nuevo</span>
-              </label>
-              <input id="syncGistId" type="text" class="input mono" placeholder="Pega aquí el mismo ID en tus otros dispositivos" value="${escapeHTML(syncCfg.gistId || '')}" />
-            </div>
-
-            <label class="toggle-row">
-              <div>
-                <div style="font-size:0.84rem;font-weight:500">Sincronización automática</div>
-                <div class="subtle" style="font-size:0.74rem">Guarda en la nube unos segundos después de cada cambio</div>
-              </div>
-              <span class="toggle-switch">
-                <input type="checkbox" id="syncAuto" ${syncCfg.autoSync !== false ? 'checked' : ''} />
-                <span class="toggle-slider"></span>
-              </span>
-            </label>
-
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-              <button type="submit" class="btn btn-primary btn-sm" id="syncNowBtn">Guardar y sincronizar</button>
-              ${syncCfg.token ? `<button type="button" class="btn btn-ghost btn-sm" id="syncDisconnectBtn" style="color:var(--danger)">Desconectar</button>` : ''}
-            </div>
-
-            <div class="subtle" style="font-size:0.76rem">
-              Estado: <strong style="color:var(--text-secondary)">${escapeHTML(state.syncStatus.message)}</strong>
-              ${syncCfg.lastSyncedAt ? ` · Última vez: ${formatDate(syncCfg.lastSyncedAt)}` : ''}
-            </div>
-          </form>
+      <section class="card form-grid backup-card">
+        <div>
+          <h2 class="serif" style="font-size:1.2rem;font-weight:500">Tus datos, siempre tuyos</h2>
+          <p class="subtle" style="font-size:0.82rem;margin-top:3px">
+            Tus libros, citas y reflexiones se guardan en privado en este dispositivo. Haz una copia de vez en cuando para mantenerlos a salvo o llevarlos a otro dispositivo.
+          </p>
         </div>
 
-        <!-- Export / Import -->
-        <div class="card form-grid" style="align-content:start">
-          <div>
-            <h2 class="serif" style="font-size:1.2rem;font-weight:500">Tus datos, siempre tuyos</h2>
-            <p class="subtle" style="font-size:0.8rem;margin-top:3px">
-              Exporta una copia íntegra en JSON o saca tu biblioteca y citas en CSV. También puedes exportar cada libro individual a Markdown (.md) desde su ficha.
-            </p>
-          </div>
+        <div class="backup-status-note ${backupIsStale ? 'is-stale' : ''}">
+          ${lastBackupAt
+            ? `Última copia de seguridad: <strong>${formatRelativeDate(lastBackupAt)}</strong> (${formatDate(lastBackupAt)}).`
+            : state.books.length > 0
+              ? 'Aún no has guardado ninguna copia de seguridad en este dispositivo.'
+              : 'Tus libros se guardan en local en este navegador. Guarda una copia de seguridad de vez en cuando.'}
+        </div>
 
-          <div class="backup-status-note ${backupIsStale ? 'is-stale' : ''}">
-            ${lastBackupAt
-              ? `Última copia de seguridad JSON: <strong>${formatRelativeDate(lastBackupAt)}</strong> (${formatDate(lastBackupAt)}).`
-              : state.books.length > 0
-                ? 'Aún no has descargado ninguna copia de seguridad JSON en este dispositivo.'
-                : 'Tus libros se guardan en local en este navegador. Haz una copia JSON de vez en cuando.'}
-          </div>
-
-          <div class="form-grid" style="gap:9px">
-            <button class="btn btn-secondary" id="expJsonBtn" style="justify-content:flex-start">
-              Exportar copia completa (JSON)
-            </button>
-            <button class="btn btn-secondary" id="expBooksCsvBtn" style="justify-content:flex-start">
-              Exportar biblioteca (CSV)
-            </button>
-            <button class="btn btn-secondary" id="expEntriesCsvBtn" style="justify-content:flex-start">
-              Exportar todas las citas y notas (CSV)
+        <div class="backup-actions-grid">
+          <div class="backup-action-box">
+            <div style="font-size:0.86rem;font-weight:500">Crear respaldo</div>
+            <p class="subtle" style="font-size:0.78rem">Descarga un archivo con toda tu biblioteca y tus apuntes.</p>
+            <button type="button" class="btn btn-primary" id="expJsonBtn">
+              Guardar copia de seguridad
             </button>
           </div>
 
-          <div style="padding-top:12px;border-top:1px solid var(--border-subtle)" class="form-grid">
+          <div class="backup-action-box">
+            <div style="font-size:0.86rem;font-weight:500">Recuperar respaldo</div>
             <div class="field">
-              <label class="field-label" for="importModeSelect">Importar copia de seguridad JSON</label>
+              <label class="field-label" for="importModeSelect">Cómo aplicar la copia</label>
               <select id="importModeSelect" class="select" style="font-size:0.84rem">
-                <option value="merge">Fusionar inteligentemente con mis datos actuales</option>
-                <option value="replace">Reemplazar toda mi biblioteca actual</option>
+                <option value="merge">Combinar con mis libros actuales (recomendado)</option>
+                <option value="replace">Sustituir toda mi biblioteca actual</option>
               </select>
             </div>
             <input id="importJsonFile" type="file" accept=".json,application/json" style="display:none" />
-            <button class="btn btn-secondary" id="triggerImportBtn">Seleccionar archivo .json…</button>
+            <button type="button" class="btn btn-secondary" id="triggerImportBtn">Restaurar copia</button>
           </div>
         </div>
       </section>
+
+      <!-- Advanced Settings (Collapsed by default) -->
+      <details class="collapsible" id="advancedSettingsDetails" style="margin-top:18px" ${advancedSettingsOpen ? 'open' : ''}>
+        <summary>
+          <span>Ajustes avanzados</span>
+          <span class="subtle" style="font-size:0.78rem">
+            ${syncCfg.token ? 'Sincronización activa · Exportaciones' : 'Sincronización y exportaciones'}<span class="collapsible-chevron" aria-hidden="true">▾</span>
+          </span>
+        </summary>
+        <div class="collapsible-body">
+          <section class="settings-grid">
+            <!-- GitHub Gist Private Sync -->
+            <div class="card form-grid" style="background:var(--bg-surface-2)">
+              <div>
+                <h2 class="serif" style="font-size:1.15rem;font-weight:500">Sincronización vía GitHub Gist privado</h2>
+                <p class="subtle" style="font-size:0.8rem;margin-top:3px">
+                  Mantén tu móvil, tablet y ordenador sincronizados sin servidores propios. Tu token se guarda solo en este dispositivo.
+                </p>
+              </div>
+
+              <form id="syncForm" class="form-grid">
+                <div class="field">
+                  <label class="field-label" for="syncToken">
+                    <span>GitHub Personal Access Token (permiso: <code>gist</code>)</span>
+                  </label>
+                  <input id="syncToken" type="password" class="input mono" autocomplete="off" placeholder="ghp_..." value="${escapeHTML(syncCfg.token || '')}" />
+                </div>
+
+                <div class="field">
+                  <label class="field-label" for="syncGistId">
+                    <span>ID del Gist privado</span>
+                    <span class="subtle" style="font-weight:400">Vacío = se crea uno nuevo</span>
+                  </label>
+                  <input id="syncGistId" type="text" class="input mono" placeholder="Pega aquí el mismo ID en tus otros dispositivos" value="${escapeHTML(syncCfg.gistId || '')}" />
+                </div>
+
+                <label class="toggle-row">
+                  <div>
+                    <div style="font-size:0.84rem;font-weight:500">Sincronización automática</div>
+                    <div class="subtle" style="font-size:0.74rem">Guarda en la nube unos segundos después de cada cambio</div>
+                  </div>
+                  <span class="toggle-switch">
+                    <input type="checkbox" id="syncAuto" ${syncCfg.autoSync !== false ? 'checked' : ''} />
+                    <span class="toggle-slider"></span>
+                  </span>
+                </label>
+
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                  <button type="submit" class="btn btn-primary btn-sm" id="syncNowBtn">Guardar y sincronizar</button>
+                  ${syncCfg.token ? `<button type="button" class="btn btn-ghost btn-sm" id="syncDisconnectBtn" style="color:var(--danger)">Desconectar</button>` : ''}
+                </div>
+
+                <div class="subtle" style="font-size:0.76rem">
+                  Estado: <strong style="color:var(--text-secondary)">${escapeHTML(state.syncStatus.message)}</strong>
+                  ${syncCfg.lastSyncedAt ? ` · Última vez: ${formatDate(syncCfg.lastSyncedAt)}` : ''}
+                </div>
+              </form>
+            </div>
+
+            <!-- Technical Exports -->
+            <div class="card form-grid" style="align-content:start;background:var(--bg-surface-2)">
+              <div>
+                <h2 class="serif" style="font-size:1.15rem;font-weight:500">Exportaciones técnicas</h2>
+                <p class="subtle" style="font-size:0.8rem;margin-top:3px">
+                  Descarga tus datos en formato tabla (CSV) para hojas de cálculo. También puedes exportar cada libro individual a Markdown (.md) desde «Ver detalles» dentro de su ficha.
+                </p>
+              </div>
+
+              <div class="form-grid" style="gap:9px">
+                <button type="button" class="btn btn-secondary" id="expBooksCsvBtn" style="justify-content:flex-start">
+                  Exportar biblioteca (CSV)
+                </button>
+                <button type="button" class="btn btn-secondary" id="expEntriesCsvBtn" style="justify-content:flex-start">
+                  Exportar todas las citas y notas (CSV)
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </details>
     </div>
   `;
 
@@ -548,8 +589,26 @@ export function renderArchive(container) {
     });
   });
 
+  // Advanced settings details state
+  const advancedDetails = container.querySelector('#advancedSettingsDetails');
+  advancedDetails?.addEventListener('toggle', () => {
+    advancedSettingsOpen = advancedDetails.open;
+  });
+
+  container.querySelector('#archiveClearSampleBtn')?.addEventListener('click', async () => {
+    const count = sampleBooks.length;
+    const label = count === 1 ? 'el libro de ejemplo y sus apuntes' : `los ${count} libros de ejemplo y sus apuntes`;
+    if (!confirm(`¿Quitar ${label}? Tus propios libros no se tocarán.`)) return;
+    const res = await clearSampleBooks();
+    window.folioToast?.(
+      res.removedBooks === 1 ? 'Libro de ejemplo eliminado' : `${res.removedBooks} libros de ejemplo eliminados`,
+      'info'
+    );
+  });
+
   container.querySelector('#syncForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    advancedSettingsOpen = true;
     const token = container.querySelector('#syncToken').value.trim();
     const gistId = container.querySelector('#syncGistId').value.trim();
     const autoSync = container.querySelector('#syncAuto').checked;
@@ -580,6 +639,7 @@ export function renderArchive(container) {
 
   container.querySelector('#syncDisconnectBtn')?.addEventListener('click', () => {
     if (confirm('¿Desconectar la sincronización en este dispositivo? Tus datos locales no se borrarán.')) {
+      advancedSettingsOpen = true;
       clearSyncConfig();
       window.folioToast?.('Sincronización desconectada', 'info');
       renderArchive(container);
@@ -588,7 +648,7 @@ export function renderArchive(container) {
 
   container.querySelector('#expJsonBtn')?.addEventListener('click', () => {
     exportFullJSON();
-    window.folioToast?.('Copia JSON descargada', 'success');
+    window.folioToast?.('Copia de seguridad guardada', 'success');
     renderArchive(container);
   });
 
@@ -612,17 +672,17 @@ export function renderArchive(container) {
       const text = await file.text();
       const parsed = JSON.parse(text);
       if (!parsed || (!Array.isArray(parsed.books) && !Array.isArray(parsed.entries))) {
-        throw new Error('El archivo no tiene un formato válido de Folio.');
+        throw new Error('El archivo no es una copia válida de Folio.');
       }
       const mode = container.querySelector('#importModeSelect')?.value || 'merge';
-      if (mode === 'replace' && !confirm('Esto reemplazará toda tu biblioteca local con el archivo importado. ¿Continuar?')) {
+      if (mode === 'replace' && !confirm('Esto sustituirá toda tu biblioteca actual por la copia seleccionada. ¿Continuar?')) {
         fileInput.value = '';
         return;
       }
       const res = await applyImportedSnapshot(parsed, mode);
-      window.folioToast?.(`Importación lista: ${res.books} libros y ${res.entries} apuntes`, 'success');
+      window.folioToast?.(`Copia restaurada: ${res.books} libros y ${res.entries} apuntes`, 'success');
     } catch (err) {
-      window.folioToast?.(err.message || 'Error al leer el archivo JSON', 'error');
+      window.folioToast?.(err.message || 'No se pudo leer el archivo de copia', 'error');
     } finally {
       fileInput.value = '';
     }

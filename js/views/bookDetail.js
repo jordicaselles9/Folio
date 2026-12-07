@@ -33,11 +33,52 @@ const detailState = {
   bookId: null,
   tab: 'journal', // journal | template | closure | sessions
   typeFilter: 'all',
-  sortOrder: 'recent', // recent | page
-  localSearch: '',
+  sortOrder: 'recent', // recent | book
+  detailsOpen: false,
   revealedSpoilers: new Set(),
   replyingEntryId: null
 };
+
+function parseChapterNumber(chapter) {
+  const raw = String(chapter || '').trim();
+  if (!raw) return null;
+  const digitMatch = raw.match(/\d+(?:[.,]\d+)?/);
+  if (digitMatch) {
+    const val = Number(digitMatch[0].replace(',', '.'));
+    if (Number.isFinite(val)) return val;
+  }
+  const romanMatch = raw.match(/(?:^|\b(?:cap(?:[ií]tulo)?\.?|parte|libro|acto)\s+)([ivxlcdm]+)\b/i);
+  if (romanMatch) {
+    const roman = romanMatch[1].toUpperCase();
+    const map = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+    let total = 0;
+    for (let i = 0; i < roman.length; i++) {
+      const curr = map[roman[i]];
+      const next = map[roman[i + 1]] || 0;
+      if (!curr) return null;
+      total += curr < next ? -curr : curr;
+    }
+    if (total > 0) return total;
+  }
+  return null;
+}
+
+function getEntrySortMeta(entry) {
+  const hasPage =
+    entry.page !== '' &&
+    entry.page !== null &&
+    entry.page !== undefined &&
+    !Number.isNaN(Number(entry.page));
+  const chapterText = String(entry.chapter || '').trim();
+  const chapterNum = parseChapterNumber(chapterText);
+  return {
+    hasPage,
+    page: hasPage ? Number(entry.page) : null,
+    hasChapter: Boolean(chapterText),
+    chapterNum,
+    chapterText
+  };
+}
 
 let autoSaveTimer = null;
 let pendingAutoSaveFn = null;
@@ -64,7 +105,7 @@ export function setBookDetailParams(bookId, params = {}) {
     detailState.bookId = bookId;
     detailState.tab = params.tab || 'journal';
     detailState.typeFilter = 'all';
-    detailState.localSearch = '';
+    detailState.detailsOpen = false;
     detailState.revealedSpoilers.clear();
     detailState.replyingEntryId = null;
   } else if (params.tab) {
@@ -96,86 +137,118 @@ export function renderBookDetail(container, nav) {
   const totalMinutes = (book.sessions || []).reduce((acc, s) => acc + (Number(s.durationMinutes) || 0), 0);
   const isFiction = book.type === 'ficcion';
 
+  const showCompactProgress =
+    book.status === 'reading' ||
+    (book.status === 'paused' && (Number(book.totalPages) > 0 || Number(book.currentPage) > 0));
+  const progressSummary = book.totalPages
+    ? `Pág. ${book.currentPage || 0} de ${book.totalPages}`
+    : book.currentPage
+      ? `Pág. ${book.currentPage}`
+      : 'Progreso de lectura';
+
   container.innerHTML = `
     <div class="view-container">
       <div class="detail-topbar">
         <button class="btn btn-ghost btn-sm" id="bdBackBtn">← Volver</button>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button class="btn btn-secondary btn-sm" id="bdExportMd" title="Exportar notas y ficha a Markdown">Exportar .md</button>
           <button class="btn btn-secondary btn-sm" id="bdEditBtn">Editar</button>
           <button class="btn btn-ghost btn-sm" id="bdDeleteBtn" style="color:var(--danger)">Eliminar</button>
         </div>
       </div>
 
-      <!-- Book Hero -->
+      <!-- Compact Book Hero -->
       <section class="detail-hero">
-        ${renderBookCover(book, 'book-cover-lg')}
-        <div class="detail-hero-info">
-          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-            <div>
+        <div class="detail-hero-top">
+          ${renderBookCover(book, 'book-cover-detail')}
+          <div class="detail-hero-info">
+            <div class="detail-title-row">
               <h1 class="detail-title">${escapeHTML(book.title)}</h1>
-              <div class="detail-author-line">
-                <span>${escapeHTML(book.author || 'Autor desconocido')}</span>
-                ${series ? `<span class="pill pill-accent">${escapeHTML(series)}</span>` : ''}
-              </div>
+              ${book.ratingOverall !== null && book.ratingOverall !== '' ? `
+                <div class="rating-badge" style="font-size:0.9rem;padding:3px 8px">${book.ratingOverall}<span>/10</span></div>
+              ` : ''}
             </div>
-            ${book.ratingOverall !== null && book.ratingOverall !== '' ? `
-              <div class="rating-badge" style="font-size:1rem;padding:4px 10px">${book.ratingOverall}<span>/10</span></div>
-            ` : ''}
+            <div class="detail-author-line">
+              <span>${escapeHTML(book.author || 'Autor desconocido')}</span>
+              ${series ? `<span class="pill pill-accent">${escapeHTML(series)}</span>` : ''}
+            </div>
+            <div class="detail-status-inline">
+              <select id="bdQuickStatus" class="select detail-status-select" aria-label="Estado de lectura">
+                ${Object.values(BOOK_STATUSES).map((s) => `<option value="${s.id}" ${book.status === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+              </select>
+            </div>
           </div>
+        </div>
 
-          <div class="chip-row">
-            <span class="pill">${BOOK_TYPES[book.type]?.label || 'Ficción'}</span>
-            <span class="pill">${BOOK_FORMATS[book.format]?.label || 'Físico'}</span>
-            ${book.totalPages ? `<span class="pill mono">${book.totalPages} pág.</span>` : ''}
-            ${totalMinutes > 0 ? `<span class="pill">${formatMinutes(totalMinutes)}</span>` : ''}
-            <button class="pill pill-btn" id="bdRereadBtn" title="Sumar una relectura">
-              Relecturas: <strong class="mono">${book.rereads || 0}</strong> +
-            </button>
-            ${book.genre ? `<button type="button" class="pill pill-btn" data-jump-genre="${escapeHTML(book.genre)}" title="Ver libros de este género">${escapeHTML(book.genre)}</button>` : ''}
-            ${(book.tags || []).map((t) => `<button type="button" class="tag-chip" data-jump-book-tag="${escapeHTML(t)}">#${escapeHTML(t)}</button>`).join('')}
+        ${showCompactProgress ? `
+          <div class="detail-progress-compact">
+            <div class="detail-progress-line">
+              <span class="mono muted">${progressSummary}</span>
+              ${book.totalPages ? `<span class="subtle">·</span><span class="mono" style="color:var(--accent)">${pct}%</span>` : ''}
+            </div>
+            <div class="progress-track detail-progress-track">
+              <div class="progress-fill" style="width:${pct}%"></div>
+            </div>
           </div>
+        ` : ''}
 
-          <div class="detail-status-bar">
-            <select id="bdQuickStatus" class="select" style="width:auto;padding:6px 32px 6px 10px;font-size:0.82rem">
-              ${Object.values(BOOK_STATUSES).map((s) => `<option value="${s.id}" ${book.status === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
-            </select>
-
-            <button class="btn btn-primary btn-sm" id="bdAddEntryBtn">+ Añadir apunte</button>
-            ${book.status === 'reading' || book.status === 'paused' ? `
-              <button class="btn btn-secondary btn-sm" id="bdUpdateProgressBtn">Actualizar progreso</button>
-            ` : ''}
-          </div>
-
-          ${book.status === 'reading' ? `
-            <div class="detail-progress-box">
-              <div class="reading-progress-meta">
-                <span class="mono muted">${book.totalPages ? `Página ${book.currentPage || 0} de ${book.totalPages}` : 'Progreso de lectura'}</span>
-                <span class="mono" style="color:var(--accent)">${pct}%</span>
-              </div>
-              <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
-              ${pace ? `<div class="reading-pace-line">A tu ritmo actual (~${pace.pagesPerDay} pág/día), lo terminarías en ~${pace.estDays} ${pace.estDays === 1 ? 'día' : 'días'}</div>` : ''}
-            </div>
-          ` : ''}
-
-          ${book.status === 'finished' && (book.startDate || book.endDate) ? `
-            <div class="subtle" style="font-size:0.8rem">
-              Leído: ${book.startDate ? formatDate(book.startDate) : '—'} → ${book.endDate ? formatDate(book.endDate) : '—'}
-            </div>
-          ` : ''}
-
-          ${book.status === 'queue' && book.queueReason ? `
-            <div class="detail-progress-box" style="font-size:0.85rem;color:var(--text-secondary)">
-              <strong style="color:var(--text-primary)">Motivo en cola (${book.priority || 'media'}):</strong> ${escapeHTML(book.queueReason)}
-            </div>
-          ` : ''}
-
-          ${book.status === 'paused' && book.pauseReason ? `
-            <div class="detail-progress-box" style="font-size:0.85rem;color:var(--text-secondary)">
-              <strong style="color:var(--text-primary)">Nota de pausa:</strong> ${escapeHTML(book.pauseReason)}
-            </div>
+        <div class="detail-actions-row">
+          <button class="btn btn-primary btn-sm" id="bdAddEntryBtn">+ Añadir apunte</button>
+          ${book.status === 'reading' || book.status === 'paused' ? `
+            <button class="btn btn-secondary btn-sm" id="bdUpdateProgressBtn">Actualizar progreso</button>
           ` : ''}
         </div>
+
+        <details class="detail-more" id="bdDetailsMore" ${detailState.detailsOpen ? 'open' : ''}>
+          <summary class="detail-more-toggle">
+            <span class="detail-more-label">Ver detalles</span>
+            <span class="detail-more-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="detail-more-body">
+            <div class="chip-row">
+              <span class="pill">${BOOK_TYPES[book.type]?.label || 'Ficción'}</span>
+              <span class="pill">${BOOK_FORMATS[book.format]?.label || 'Físico'}</span>
+              ${book.totalPages ? `<span class="pill mono">${book.totalPages} pág.</span>` : ''}
+              ${totalMinutes > 0 ? `<span class="pill">${formatMinutes(totalMinutes)}</span>` : ''}
+              <button type="button" class="pill pill-btn" id="bdRereadBtn" title="Sumar una relectura">
+                Relecturas: <strong class="mono">${book.rereads || 0}</strong> +
+              </button>
+              ${book.genre ? `<button type="button" class="pill pill-btn" data-jump-genre="${escapeHTML(book.genre)}" title="Ver libros de este género">${escapeHTML(book.genre)}</button>` : ''}
+              ${(book.tags || []).map((t) => `<button type="button" class="tag-chip" data-jump-book-tag="${escapeHTML(t)}">#${escapeHTML(t)}</button>`).join('')}
+            </div>
+
+            ${book.status === 'reading' && pace ? `
+              <div class="reading-pace-line" style="margin-top:0">
+                A tu ritmo actual (~${pace.pagesPerDay} pág/día), lo terminarías en ~${pace.estDays} ${pace.estDays === 1 ? 'día' : 'días'}
+              </div>
+            ` : ''}
+
+            ${book.status === 'finished' && (book.startDate || book.endDate) ? `
+              <div class="subtle" style="font-size:0.8rem">
+                Leído: ${book.startDate ? formatDate(book.startDate) : '—'} → ${book.endDate ? formatDate(book.endDate) : '—'}
+              </div>
+            ` : book.startDate && book.status !== 'queue' ? `
+              <div class="subtle" style="font-size:0.8rem">
+                Empezado: ${formatDate(book.startDate)}
+              </div>
+            ` : ''}
+
+            ${book.status === 'queue' && book.queueReason ? `
+              <div class="detail-note-callout">
+                <strong style="color:var(--text-primary)">Motivo en cola (${book.priority || 'media'}):</strong> ${escapeHTML(book.queueReason)}
+              </div>
+            ` : ''}
+
+            ${book.status === 'paused' && book.pauseReason ? `
+              <div class="detail-note-callout">
+                <strong style="color:var(--text-primary)">Nota de pausa:</strong> ${escapeHTML(book.pauseReason)}
+              </div>
+            ` : ''}
+
+            <div class="detail-more-footer">
+              <button type="button" class="btn btn-secondary btn-xs" id="bdExportMd" title="Exportar notas y ficha a Markdown">Exportar .md</button>
+            </div>
+          </div>
+        </details>
       </section>
 
       <!-- Internal Book Tabs -->
@@ -217,27 +290,34 @@ function renderJournalTab(book, entries) {
   if (detailState.typeFilter !== 'all') {
     filtered = filtered.filter((e) => e.type === detailState.typeFilter);
   }
-  if (detailState.localSearch.trim()) {
-    const q = detailState.localSearch.trim().toLowerCase();
-    filtered = filtered.filter((e) =>
-      (e.content || '').toLowerCase().includes(q) ||
-      (e.chapter || '').toLowerCase().includes(q) ||
-      (e.tags || []).some((t) => t.toLowerCase().includes(q.replace(/^#/, '')))
-    );
-  }
 
-  if (detailState.sortOrder === 'page') {
+  if (detailState.sortOrder === 'book') {
     filtered.sort((a, b) => {
-      const hasA = a.page !== '' && a.page !== null && a.page !== undefined && !Number.isNaN(Number(a.page));
-      const hasB = b.page !== '' && b.page !== null && b.page !== undefined && !Number.isNaN(Number(b.page));
-      if (hasA && hasB) {
-        const diff = Number(a.page) - Number(b.page);
-        if (diff !== 0) return diff;
-      } else if (hasA) {
-        return -1;
-      } else if (hasB) {
-        return 1;
+      const ma = getEntrySortMeta(a);
+      const mb = getEntrySortMeta(b);
+
+      const rankA = ma.hasPage ? 0 : ma.hasChapter ? 1 : 2;
+      const rankB = mb.hasPage ? 0 : mb.hasChapter ? 1 : 2;
+      if (rankA !== rankB) return rankA - rankB;
+
+      if (rankA === 0) {
+        const pageDiff = ma.page - mb.page;
+        if (pageDiff !== 0) return pageDiff;
+        if (ma.chapterNum !== null && mb.chapterNum !== null && ma.chapterNum !== mb.chapterNum) {
+          return ma.chapterNum - mb.chapterNum;
+        }
+      } else if (rankA === 1) {
+        if (ma.chapterNum !== null && mb.chapterNum !== null) {
+          if (ma.chapterNum !== mb.chapterNum) return ma.chapterNum - mb.chapterNum;
+        } else if (ma.chapterNum !== null) {
+          return -1;
+        } else if (mb.chapterNum !== null) {
+          return 1;
+        }
+        const chCmp = ma.chapterText.localeCompare(mb.chapterText, 'es', { numeric: true, sensitivity: 'base' });
+        if (chCmp !== 0) return chCmp;
       }
+
       return (a.createdAt || '').localeCompare(b.createdAt || '');
     });
   } else {
@@ -257,9 +337,8 @@ function renderJournalTab(book, entries) {
       <div class="journal-tools-right">
         <div class="sort-segmented" role="group" aria-label="Ordenar diario">
           <button type="button" class="sort-seg-btn ${detailState.sortOrder === 'recent' ? 'active' : ''}" data-entry-sort="recent">Recientes</button>
-          <button type="button" class="sort-seg-btn ${detailState.sortOrder === 'page' ? 'active' : ''}" data-entry-sort="page">Por página</button>
+          <button type="button" class="sort-seg-btn ${detailState.sortOrder === 'book' ? 'active' : ''}" data-entry-sort="book">Orden del libro</button>
         </div>
-        <input id="bdLocalSearch" type="search" class="input" style="max-width:210px;padding:7px 11px;font-size:0.84rem" placeholder="Filtrar en este libro..." value="${escapeHTML(detailState.localSearch)}" />
       </div>
     </div>
 
@@ -714,17 +793,16 @@ function wireDetailEvents(container, book, entries, nav) {
     });
   });
 
-  const localSearchEl = container.querySelector('#bdLocalSearch');
-  if (localSearchEl) {
-    localSearchEl.addEventListener('input', (e) => {
-      detailState.localSearch = e.target.value;
-      const pos = e.target.selectionStart;
-      renderBookDetail(container, nav);
-      const nextEl = container.querySelector('#bdLocalSearch');
-      if (nextEl) {
-        nextEl.focus();
-        nextEl.setSelectionRange(pos, pos);
-      }
+  const detailsMoreEl = container.querySelector('#bdDetailsMore');
+  if (detailsMoreEl) {
+    const labelEl = detailsMoreEl.querySelector('.detail-more-label');
+    const syncDetailsLabel = () => {
+      if (labelEl) labelEl.textContent = detailsMoreEl.open ? 'Ocultar detalles' : 'Ver detalles';
+    };
+    syncDetailsLabel();
+    detailsMoreEl.addEventListener('toggle', () => {
+      detailState.detailsOpen = detailsMoreEl.open;
+      syncDetailsLabel();
     });
   }
 

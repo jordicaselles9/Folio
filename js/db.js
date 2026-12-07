@@ -116,6 +116,7 @@ export function createSampleLibrary() {
   const books = [
     {
       id: b1,
+      isSample: true,
       title: 'Los pilares de la Tierra',
       author: 'Ken Follett',
       coverUrl: '',
@@ -169,6 +170,7 @@ export function createSampleLibrary() {
     },
     {
       id: b2,
+      isSample: true,
       title: 'Un mundo sin fin',
       author: 'Ken Follett',
       coverUrl: '',
@@ -207,6 +209,7 @@ export function createSampleLibrary() {
     },
     {
       id: b3,
+      isSample: true,
       title: 'Meditaciones',
       author: 'Marco Aurelio',
       coverUrl: '',
@@ -257,6 +260,7 @@ export function createSampleLibrary() {
     },
     {
       id: b4,
+      isSample: true,
       title: 'El hombre en busca de sentido',
       author: 'Viktor E. Frankl',
       coverUrl: '',

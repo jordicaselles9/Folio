@@ -6,7 +6,9 @@ import {
   pickNextEcho,
   addEntryReflection,
   computeXP,
-  loadSampleData
+  loadSampleData,
+  getSampleBooks,
+  clearSampleBooks
 } from '../store.js';
 import {
   BOOK_FORMATS,
@@ -96,6 +98,8 @@ export function renderHome(container, nav) {
     });
     return;
   }
+
+  const sampleBooks = getSampleBooks();
 
   const queueTop = state.books
     .filter((b) => b.status === 'queue')
@@ -284,6 +288,14 @@ export function renderHome(container, nav) {
           `).join('')}
         </div>
       ` : ''}
+      ${sampleBooks.length ? `
+        <div class="sample-notice-bar">
+          <span class="subtle" style="font-size:0.8rem">
+            ${sampleBooks.length === 1 ? 'Hay 1 libro de ejemplo en tu biblioteca.' : `Hay ${sampleBooks.length} libros de ejemplo en tu biblioteca.`}
+          </span>
+          <button type="button" class="btn btn-ghost btn-xs" id="homeClearSampleBtn">Limpiar libros de ejemplo</button>
+        </div>
+      ` : ''}
     </div>
   `;
 
@@ -293,6 +305,17 @@ export function renderHome(container, nav) {
   container.querySelector('#homeStartNew')?.addEventListener('click', () => openBookFormModal(null, { onSaved: (b) => nav.openBook(b.id) }));
   container.querySelector('#homeGoQueue')?.addEventListener('click', () => nav.go('library', { status: 'queue' }));
   container.querySelector('#seeAllQueueBtn')?.addEventListener('click', () => nav.go('library', { status: 'queue' }));
+
+  container.querySelector('#homeClearSampleBtn')?.addEventListener('click', async () => {
+    const count = sampleBooks.length;
+    const label = count === 1 ? 'el libro de ejemplo y sus apuntes' : `los ${count} libros de ejemplo y sus apuntes`;
+    if (!confirm(`¿Quitar ${label}? Tus propios libros no se tocarán.`)) return;
+    const res = await clearSampleBooks();
+    window.folioToast?.(
+      res.removedBooks === 1 ? 'Libro de ejemplo eliminado' : `${res.removedBooks} libros de ejemplo eliminados`,
+      'info'
+    );
+  });
 
   container.querySelectorAll('[data-open-book]').forEach((el) => {
     el.addEventListener('click', () => {

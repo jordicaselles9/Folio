@@ -200,8 +200,11 @@ function updateShellWidgets() {
 
   const mobSync = document.getElementById('syncIndicatorMobile');
   if (mobSync) {
+    const syncConfigured = isSyncConfigured();
+    mobSync.style.display = syncConfigured ? '' : 'none';
+    mobSync.setAttribute('aria-hidden', syncConfigured ? 'false' : 'true');
     mobSync.title = s.message;
-    mobSync.innerHTML = `<span class="sync-dot ${dotClass}"></span>`;
+    mobSync.innerHTML = syncConfigured ? `<span class="sync-dot ${dotClass}"></span>` : '';
   }
 }
 
@@ -247,6 +250,10 @@ function wireGlobalShell() {
   document.getElementById('syncIndicatorMobile')?.addEventListener('click', handleSyncClick);
 
   const openCaptureForContext = () => {
+    if (!state.books.length) {
+      openBookFormModal(null, { onSaved: (b) => nav.openBook(b.id) });
+      return;
+    }
     openQuickCaptureModal({
       bookId: route.view === 'book' ? route.bookId : null,
       type: 'cita'
@@ -380,7 +387,7 @@ async function boot() {
     }
     // Re-render current view unless user is typing inside an inline search input that manages its own re-render
     const activeId = document.activeElement?.id;
-    if (activeId === 'globalSearchInput' || activeId === 'bdLocalSearch') {
+    if (activeId === 'globalSearchInput') {
       updateShellWidgets();
       return;
     }

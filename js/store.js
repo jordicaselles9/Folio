@@ -527,6 +527,59 @@ export async function cycleActionStatus(entryId) {
   return saveEntry({ id: entry.id, actionStatus: next });
 }
 
+export function isSampleBook(book) {
+  if (!book) return false;
+  if (book.isSample === true) return true;
+  // Backward-compatible detection for sample libraries loaded before v1.1
+  const title = (book.title || '').trim();
+  const author = (book.author || '').trim();
+  if (title === 'Los pilares de la Tierra' && author === 'Ken Follett') {
+    return book.closure?.favQuote === 'La belleza es una forma de esperanza que no necesita permiso para existir.';
+  }
+  if (title === 'Un mundo sin fin' && author === 'Ken Follett') {
+    return (book.worldNotes?.plot || '').includes('secreto enterrado en el bosque');
+  }
+  if (title === 'Meditaciones' && author === 'Marco Aurelio') {
+    return book.closure?.favScene === 'Libro IV — El refugio interior';
+  }
+  if (title === 'El hombre en busca de sentido' && author === 'Viktor E. Frankl') {
+    return (book.queueReason || '').includes('subrayado en Marco Aurelio');
+  }
+  return false;
+}
+
+export function getSampleBooks() {
+  return state.books.filter((b) => isSampleBook(b));
+}
+
+export async function clearSampleBooks() {
+  const sampleBooks = getSampleBooks();
+  if (!sampleBooks.length) return { removedBooks: 0, removedEntries: 0 };
+
+  const sampleIds = new Set(sampleBooks.map((b) => b.id));
+  const relatedEntries = state.entries.filter((e) => sampleIds.has(e.bookId));
+  const now = new Date().toISOString();
+
+  for (const b of sampleBooks) {
+    await db.deleteRecord('books', b.id);
+    state.tombstones.books[b.id] = now;
+  }
+  for (const e of relatedEntries) {
+    await db.deleteRecord('entries', e.id);
+    state.tombstones.entries[e.id] = now;
+  }
+
+  await db.setMeta('tombstones', state.tombstones);
+  state.books = state.books.filter((b) => !sampleIds.has(b.id));
+  state.entries = state.entries.filter((e) => !sampleIds.has(e.bookId));
+  if (state.currentEchoId && relatedEntries.some((e) => e.id === state.currentEchoId)) {
+    state.currentEchoId = null;
+  }
+
+  triggerMutation();
+  return { removedBooks: sampleBooks.length, removedEntries: relatedEntries.length };
+}
+
 export async function loadSampleData() {
   const sample = db.createSampleLibrary();
   await db.replaceAllData({
